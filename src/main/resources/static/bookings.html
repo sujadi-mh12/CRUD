@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Car Rental - Bookings</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="brand">Car Rental</a>
+        <div class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="cars.html">Cars</a>
+            <a href="bookings.html" class="active">Bookings</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <h1>Bookings</h1>
+            <button class="btn btn-primary" onclick="openBookingModal()">+ New Booking</button>
+        </div>
+
+        <div id="alert" class="alert"></div>
+
+        <div class="card">
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Car</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Total Price</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bookingsTable">
+                        <tr><td colspan="8" style="text-align:center;">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Booking Modal -->
+    <div class="modal-overlay" id="bookingModal">
+        <div class="modal">
+            <h2>Book a Car</h2>
+            <form id="bookingForm" onsubmit="createBooking(event)">
+                <div class="form-group">
+                    <label for="customerName">Customer Name</label>
+                    <input type="text" id="customerName" required placeholder="Enter your name">
+                </div>
+                <div class="form-group">
+                    <label for="carSelect">Select Car</label>
+                    <select id="carSelect" required>
+                        <option value="">-- Select an available car --</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="startDate">Start Date</label>
+                        <input type="date" id="startDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="endDate">End Date</label>
+                        <input type="date" id="endDate" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Estimated Price: <strong id="estimatedPrice">$0.00</strong></label>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-danger" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn btn-success">Book Now</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const BOOKINGS_URL = '/api/bookings';
+        const CARS_URL = '/api/cars';
+        let availableCars = [];
+
+        async function loadBookings() {
+            try {
+                const res = await fetch(BOOKINGS_URL);
+                if (!res.ok) {
+                    showAlert('Error loading bookings: server returned ' + res.status, 'error');
+                    return;
+                }
+                const bookings = await res.json();
+                if (!Array.isArray(bookings)) {
+                    showAlert('Error loading bookings: unexpected response format', 'error');
+                    return;
+                }
+                renderBookings(bookings);
+            } catch (error) {
+                showAlert('Error loading bookings: ' + error.message, 'error');
+            }
+        }
+
+        function renderBookings(bookings) {
+            const tbody = document.getElementById('bookingsTable');
+            if (bookings.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">No bookings yet. Book a car to get started!</td></tr>';
+                return;
+            }
+            tbody.innerHTML = bookings.map(booking => `
+                <tr>
+                    <td>${booking.id}</td>
+                    <td>${booking.customerName}</td>
+                    <td>${booking.car.brand} ${booking.car.model} (${booking.car.year})</td>
+                    <td>${booking.startDate}</td>
+                    <td>${booking.endDate}</td>
+                    <td>$${booking.totalPrice.toFixed(2)}</td>
+                    <td><span class="badge ${getStatusBadge(booking.status)}">${booking.status}</span></td>
+                    <td>
+                        <div class="action-buttons">
+                            ${booking.status === 'CONFIRMED' ? `
+                                <button class="btn btn-success btn-sm" onclick="completeBooking(${booking.id})">Complete</button>
+                                <button class="btn btn-danger btn-sm" onclick="cancelBooking(${booking.id})">Cancel</button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function getStatusBadge(status) {
+            switch (status) {
+                case 'CONFIRMED': return 'badge-info';
+                case 'COMPLETED': return 'badge-success';
+                case 'CANCELLED': return 'badge-danger';
+                default: return 'badge-warning';
+            }
+        }
+
+        async function openBookingModal() {
+            try {
+                const res = await fetch(`${CARS_URL}/available`);
+                availableCars = await res.json();
+                const select = document.getElementById('carSelect');
+                select.innerHTML = '<option value="">-- Select an available car --</option>' +
+                    availableCars.map(car => `<option value="${car.id}" data-price="${car.pricePerDay}">${car.brand} ${car.model} (${car.year}) - $${car.pricePerDay.toFixed(2)}/day</option>`).join('');
+
+                document.getElementById('bookingForm').reset();
+                document.getElementById('estimatedPrice').textContent = '$0.00';
+                document.getElementById('bookingModal').classList.add('active');
+            } catch (error) {
+                showAlert('Error loading available cars: ' + error.message, 'error');
+            }
+        }
+
+        function calculatePrice() {
+            const carSelect = document.getElementById('carSelect');
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const selectedOption = carSelect.options[carSelect.selectedIndex];
+
+            if (selectedOption && selectedOption.dataset.price && startDate && endDate) {
+                const days = Math.ceil((new Date(endDate) - new Date(startDate)) / (1000 * 60 * 60 * 24));
+                if (days > 0) {
+                    const price = days * parseFloat(selectedOption.dataset.price);
+                    document.getElementById('estimatedPrice').textContent = `$${price.toFixed(2)} (${days} days)`;
+                } else {
+                    document.getElementById('estimatedPrice').textContent = 'Invalid dates';
+                }
+            }
+        }
+
+        document.getElementById('carSelect').addEventListener('change', calculatePrice);
+        document.getElementById('startDate').addEventListener('change', calculatePrice);
+        document.getElementById('endDate').addEventListener('change', calculatePrice);
+
+        async function createBooking(event) {
+            event.preventDefault();
+            const booking = {
+                customerName: document.getElementById('customerName').value,
+                car: { id: parseInt(document.getElementById('carSelect').value) },
+                startDate: document.getElementById('startDate').value,
+                endDate: document.getElementById('endDate').value
+            };
+
+            try {
+                const res = await fetch(BOOKINGS_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(booking)
+                });
+
+                if (res.ok) {
+                    showAlert('Car booked successfully!', 'success');
+                    closeModal();
+                    loadBookings();
+                } else {
+                    const error = await res.text();
+                    showAlert('Booking failed: ' + error, 'error');
+                }
+            } catch (error) {
+                showAlert('Error: ' + error.message, 'error');
+            }
+        }
+
+        async function cancelBooking(id) {
+            if (!confirm('Are you sure you want to cancel this booking?')) return;
+            try {
+                const res = await fetch(`${BOOKINGS_URL}/${id}/cancel`, { method: 'PUT' });
+                if (res.ok) {
+                    showAlert('Booking cancelled successfully!', 'success');
+                    loadBookings();
+                } else {
+                    const error = await res.text();
+                    showAlert('Error: ' + error, 'error');
+                }
+            } catch (error) {
+                showAlert('Error: ' + error.message, 'error');
+            }
+        }
+
+        async function completeBooking(id) {
+            if (!confirm('Mark this booking as completed?')) return;
+            try {
+                const res = await fetch(`${BOOKINGS_URL}/${id}/complete`, { method: 'PUT' });
+                if (res.ok) {
+                    showAlert('Booking completed!', 'success');
+                    loadBookings();
+                } else {
+                    const error = await res.text();
+                    showAlert('Error: ' + error, 'error');
+                }
+            } catch (error) {
+                showAlert('Error: ' + error.message, 'error');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('bookingModal').classList.remove('active');
+        }
+
+        function showAlert(message, type) {
+            const alert = document.getElementById('alert');
+            alert.textContent = message;
+            alert.className = `alert show alert-${type}`;
+            setTimeout(() => alert.classList.remove('show'), 3000);
+        }
+
+        loadBookings();
+    </script>
+</body>
+</html>

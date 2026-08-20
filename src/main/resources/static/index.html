@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Car Rental - Home</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="brand">Car Rental</a>
+        <div class="nav-links">
+            <a href="index.html" class="active">Home</a>
+            <a href="cars.html">Cars</a>
+            <a href="bookings.html">Bookings</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="hero">
+            <h1>Car Rental Service</h1>
+            <p>Browse available cars and book your next ride in just a few clicks.</p>
+            <div class="hero-actions">
+                <a href="cars.html" class="btn btn-primary">Browse Cars</a>
+                <a href="bookings.html" class="btn btn-success">My Bookings</a>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-number" id="totalCars">0</div>
+                <div class="stat-label">Total Cars</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="availableCars">0</div>
+                <div class="stat-label">Available Cars</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="activeBookings">0</div>
+                <div class="stat-label">Active Bookings</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadStats() {
+            try {
+                const carsRes = await fetch('/api/cars');
+                if (carsRes.ok) {
+                    const cars = await carsRes.json();
+                    if (Array.isArray(cars)) {
+                        document.getElementById('totalCars').textContent = cars.length;
+                        document.getElementById('availableCars').textContent = cars.filter(c => c.available).length;
+                    }
+                }
+
+                const bookingsRes = await fetch('/api/bookings');
+                if (bookingsRes.ok) {
+                    const bookings = await bookingsRes.json();
+                    if (Array.isArray(bookings)) {
+                        document.getElementById('activeBookings').textContent = bookings.filter(b => b.status === 'CONFIRMED').length;
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+
+        loadStats();
+    </script>
+</body>
+</html>
